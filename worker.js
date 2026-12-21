@@ -1,0 +1,132 @@
+// url-admin Worker
+// Secrets required: GITHUB_TOKEN, ADMIN_PASSWORD
+// Route: url.chiacheng1112.com/api/*
+
+const OWNER = 'Jiachang1112';
+const REPO = 'URL';
+const GH = `https://api.github.com/repos/${OWNER}/${REPO}/contents/`;
+const ORIGIN = 'https://url.chiacheng1112.com';
+
+function json(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      'Access-Control-Allow-Origin': ORIGIN,
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+      'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS'
+    }
+  });
+}
+
+async function hmac(key, text) {
+  const cryptoKey = await crypto.subtle.importKey(
+    'raw', new TextEncoder().encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
+  );
+  const signature = await crypto.subtle.sign('HMAC', cryptoKey, new TextEncoder().encode(text));
+  return btoa(String.fromCharCode(...new Uint8Array(signature))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function makeSession(env) {
+  const exp = Date.now() + 7 * 24 * 60 * 60 * 1000;
+  const sig = await hmac(env.ADMIN_PASSWORD + '|' + env.GITHUB_TOKEN, String(exp));
+  return `${exp}.${sig}`;
+}
+
+async function checkSession(env, request) {
+  const header = request.headers.get('Authorization') || '';
+  const token = header.replace(/^Bearer\s+/i, '');
+  const [exp, sig] = token.split('.');
+  if (!exp || !sig || Number(exp) < Date.now()) return false;
+  return sig === await hmac(env.ADMIN_PASSWORD + '|' + env.GITHUB_TOKEN, exp);
+}
+
+async function github(env, path, options = {}) {
+  const response = await fetch(GH + path, {
+    ...options,
+    headers: {
+      Authorization: 'Bearer ' + env.GITHUB_TOKEN,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'url-admin-worker',
+      ...(options.headers || {})
+    }
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.message || ('GitHub HTTP ' + response.status));
+  return body;
+}
+
+const decode = (base64) => new TextDecoder().decode(
+  Uint8Array.from(atob(base64.replace(/\n/g, '')), (c) => c.charCodeAt(0))
+);
+const encode = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+
+function validateItems(items) {
+  if (!Array.isArray(items)) return '清單格式錯誤';
+  const seen = new Set();
+  for (const item of items) {
+    if (!item.title || !item.url) return '每一筆都要填標題和目標';
+    if (!/^[a-z0-9-_]+$/.test(item.short || '')) return `短網址「${item.short}」格式錯誤`;
+    if (seen.has(item.short)) return `短網址「${item.short}」重複了`;
+    seen.add(item.short);
+    if (item.type !== '檔案' && item.type !== '連結') return '類型錯誤';
+  }
+  return '';
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (request.method === 'OPTIONS') return json({});
+    if (!env.GITHUB_TOKEN || !env.ADMIN_PASSWORD) return json({ error: 'Worker 密鑰尚未設定' }, 500);
+
+    try {
+      if (url.pathname === '/api/login' && request.method === 'POST') {
+        const { password } = await request.json().catch(() => ({}));
+        if (!password || password !== env.ADMIN_PASSWORD) return json({ error: '密碼錯誤' }, 401);
+        return json({ token: await makeSession(env) });
+      }
+
+      if (!(await checkSession(env, request))) return json({ error: '請先登入' }, 401);
+
+      if (url.pathname === '/api/data' && request.method === 'GET') {
+        const file = await github(env, 'data.json');
+        return json({ items: JSON.parse(decode(file.content)).items || [], sha: file.sha });
+      }
+
+      if (url.pathname === '/api/data' && request.method === 'PUT') {
+        const { items, sha } = await request.json().catch(() => ({}));
+        const problem = validateItems(items);
+        if (problem) return json({ error: problem }, 400);
+        const result = await github(env, 'data.json', {
+          method: 'PUT',
+          body: JSON.stringify({
+            message: 'Update links',
+            content: encode(JSON.stringify({ items }, null, 2) + '\n'),
+            sha
+          })
+        });
+        return json({ sha: result.content.sha });
+      }
+
+      if (url.pathname === '/api/upload' && request.method === 'POST') {
+        const { name, content } = await request.json().catch(() => ({}));
+        if (!/^[a-z0-9][a-z0-9._-]*$/.test(name || '') || !content) return json({ error: '檔名或內容錯誤' }, 400);
+        if (content.length > 28 * 1024 * 1024) return json({ error: '檔案太大，請控制在 20 MB 以內' }, 400);
+        const path = 'files/' + name;
+        let sha;
+        try { sha = (await github(env, path)).sha; } catch { sha = undefined; }
+        await github(env, path, {
+          method: 'PUT',
+          body: JSON.stringify({ message: 'Upload ' + name, content, ...(sha ? { sha } : {}) })
+        });
+        return json({ path });
+      }
+
+      return json({ error: 'Not found' }, 404);
+    } catch (error) {
+      return json({ error: error.message }, 500);
+    }
+  }
+};
