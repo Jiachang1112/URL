@@ -168,10 +168,10 @@
       document.querySelectorAll('[data-delete-folder]').forEach((button) => {
         button.onclick = async () => {
           const name = button.dataset.deleteFolder;
-          if (!confirm(`刪除資料夾「${name}」？GitHub 裡這個資料夾的檔案會一起刪除，清單資料會變成無資料夾。`)) return;
+          if (!confirm(`刪除資料夾「${name}」？GitHub 裡這個資料夾的檔案會一起刪除，這個資料夾裡的檔案資料也會從清單移除；連結資料會變成無資料夾。`)) return;
           collect();
           try {
-            const response = await fetch('/api/folder', { method: 'DELETE', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ name }) });
+            const response = await fetch('/api/folder', { method: 'DELETE', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token() }, body: JSON.stringify({ name }) });
             const result = await response.json();
             if (!response.ok) throw new Error(result.error || '刪除失敗');
           } catch (error) {
@@ -179,6 +179,7 @@
             return;
           }
           folders = folders.filter((folder) => folder !== name);
+          items = items.filter((item) => !(item.folder === name && item.type === '檔案'));
           for (const item of items) if (item.folder === name) item.folder = '';
           render();
           setStatus(`資料夾「${name}」已刪除，按儲存後生效。`, 'ok');
@@ -209,7 +210,29 @@
           <div class="actions"><button class="danger" data-delete="${i}">刪除這一筆</button></div>
         </div>`).join('') || '<p class="hint">目前沒有資料。</p>';
       document.querySelectorAll('[data-delete]').forEach((button) => {
-        button.onclick = () => { collect(); items.splice(Number(button.dataset.delete), 1); render(); };
+        button.onclick = async () => {
+          collect();
+          const index = Number(button.dataset.delete);
+          const item = items[index];
+          const path = String(item.url || '').replace(/^\//, '');
+          const isFile = item.type === '檔案' && path.startsWith('files/');
+          if (!confirm(isFile
+            ? `刪除「${item.title}」？GitHub 裡的檔案 ${path} 也會一起刪除。`
+            : `刪除「${item.title}」這一筆？`)) return;
+          if (isFile) {
+            try {
+              const response = await fetch('/api/file', { method: 'DELETE', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token() }, body: JSON.stringify({ path }) });
+              const result = await response.json();
+              if (!response.ok && !String(result.error || '').includes('Not Found')) throw new Error(result.error || '刪除失敗');
+            } catch (error) {
+              setStatus('刪除失敗：' + error.message + '（Worker 可能還沒貼新版）', 'err');
+              return;
+            }
+          }
+          items.splice(index, 1);
+          render();
+          setStatus(`「${item.title}」已刪除，按儲存後清單生效。`, 'ok');
+        };
       });
     }
 
