@@ -4,14 +4,38 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>資料</title>
-  <link rel="stylesheet" href="assets/style.css">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: #f7f7f5; color: #1c1e21;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+    }
+    .wrap { max-width: 640px; margin: 0 auto; padding: 40px 20px; }
+    h1 { font-size: 28px; margin: 0 0 20px; }
+    .list { display: grid; gap: 10px; }
+    .item {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      background: #fff; border: 1px solid #dddfe2; border-radius: 8px;
+      padding: 16px 18px; text-decoration: none; color: inherit;
+    }
+    .item:hover { border-color: #0b57d0; }
+    .title { font-size: 17px; font-weight: 600; }
+    .action { color: #0b57d0; font-weight: 600; white-space: nowrap; }
+  </style>
 </head>
 <body>
   <main class="wrap">
     <h1>資料</h1>
-    <div class="list" id="list"></div>
-    <p class="empty" id="empty" hidden>目前沒有資料。</p>
+    <div class="list">
+      <a class="item" href="files/ai-unmanned-store.pptx" download>
+        <span class="title">AI 無人商店生科簡報</span>
+        <span class="action">下載</span>
+      </a>
+      <a class="item" href="https://github.com/Jiachang1112">
+        <span class="title">GitHub</span>
+        <span class="action">開啟</span>
+      </a>
+    </div>
   </main>
-  <script src="assets/app.js"></script>
 </body>
 </html>
