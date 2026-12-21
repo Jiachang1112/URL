@@ -218,7 +218,7 @@
       try {
         const result = await api('data', { method: 'PUT', body: JSON.stringify({ items, folders, sha: dataSha }) });
         dataSha = result.sha;
-        setStatus('儲存完成，網站約一分鐘內更新。', 'ok');
+        setStatus('儲存完成，網站已即時更新。', 'ok');
       } catch (error) {
         setStatus('儲存失敗：' + error.message, 'err');
       }
@@ -254,7 +254,7 @@
         items.push({ title, type: '檔案', url: result.path, short, folder });
         render();
         await save();
-        if ($('status').classList.contains('ok')) setStatus('檔案已上傳並加入清單，網站約一分鐘內更新。', 'ok');
+        if ($('status').classList.contains('ok')) setStatus('檔案已上傳並加入清單，網站已即時更新。', 'ok');
       } catch (error) {
         setStatus('上傳失敗：' + error.message, 'err');
       }
