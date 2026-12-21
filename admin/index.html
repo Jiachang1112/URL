@@ -57,8 +57,8 @@
       <div class="actions">
         <button class="primary" id="connect">登入</button>
       </div>
-      <p class="status" id="status"></p>
     </section>
+    <p class="status" id="status"></p>
 
     <section id="editor" hidden>
       <div style="display:flex;align-items:center;justify-content:space-between">
@@ -268,6 +268,7 @@
       if (!folders.includes(name)) folders.push(name);
       $('newFolder').value = '';
       render();
+      $('fileFolder').value = name;
       setStatus(`資料夾「${name}」已加入，按儲存後生效。`, 'ok');
     };
     $('connect').onclick = login;
