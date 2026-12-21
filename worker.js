@@ -115,6 +115,17 @@ export default {
         const { items, folders, sha } = await request.json().catch(() => ({}));
         const problem = validateItems(items) || validateFolders(folders);
         if (problem) return json({ error: problem }, 400);
+        for (const folder of folders || []) {
+          const keepPath = ('files/' + folder + '/.gitkeep').split('/').map(encodeURIComponent).join('/');
+          try {
+            await github(env, keepPath);
+          } catch {
+            await github(env, keepPath, {
+              method: 'PUT',
+              body: JSON.stringify({ message: 'Create folder ' + folder, content: '' })
+            });
+          }
+        }
         const result = await github(env, 'data.json', {
           method: 'PUT',
           body: JSON.stringify({
