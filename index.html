@@ -15,6 +15,8 @@
     .title { font-size:17px; font-weight:600; }
     .action { color:#0b57d0; font-weight:600; white-space:nowrap; }
     .empty { color:#65676b; text-align:center; padding:32px 0; }
+    .folder { font-size:15px; font-weight:700; letter-spacing:.05em; color:#44403c; margin:28px 0 10px; }
+    .folder:first-child { margin-top:0; }
   </style>
 </head>
 <body>
@@ -30,10 +32,19 @@
       .then((data) => {
         const items = Array.isArray(data.items) ? data.items : [];
         document.getElementById('empty').hidden = items.length > 0;
-        document.getElementById('list').innerHTML = items.map((item) => {
-          const isFile = item.type !== '連結';
-          return `<a class="item" href="${esc(item.url)}"${isFile ? ' download' : ''}><span class="title">${esc(item.title)}</span><span class="action">${isFile ? '下載' : '開啟'}</span></a>`;
-        }).join('');
+        const groups = new Map();
+        for (const item of items) {
+          const folder = item.folder || '';
+          if (!groups.has(folder)) groups.set(folder, []);
+          groups.get(folder).push(item);
+        }
+        document.getElementById('list').innerHTML = [...groups.entries()].map(([folder, group]) =>
+          (folder ? `<div class="folder">${esc(folder)}</div>` : '') +
+          group.map((item) => {
+            const isFile = item.type !== '連結';
+            return `<a class="item" href="${esc(item.url)}"${isFile ? ' download' : ''}><span class="title">${esc(item.title)}</span><span class="action">${isFile ? '下載' : '開啟'}</span></a>`;
+          }).join('')
+        ).join('');
       })
       .catch(() => {
         const empty = document.getElementById('empty');

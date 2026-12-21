@@ -62,6 +62,15 @@ const decode = (base64) => new TextDecoder().decode(
 );
 const encode = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
 
+function validateFolders(folders) {
+  if (folders === undefined) return '';
+  if (!Array.isArray(folders)) return '資料夾格式錯誤';
+  for (const folder of folders) {
+    if (typeof folder !== 'string' || !folder.trim() || folder.includes('/') || folder.length > 40) return '資料夾名稱錯誤';
+  }
+  return '';
+}
+
 function validateItems(items) {
   if (!Array.isArray(items)) return '清單格式錯誤';
   const seen = new Set();
@@ -92,18 +101,19 @@ export default {
 
       if (url.pathname === '/api/data' && request.method === 'GET') {
         const file = await github(env, 'data.json');
-        return json({ items: JSON.parse(decode(file.content)).items || [], sha: file.sha });
+        const data = JSON.parse(decode(file.content));
+        return json({ items: data.items || [], folders: data.folders || [], sha: file.sha });
       }
 
       if (url.pathname === '/api/data' && request.method === 'PUT') {
-        const { items, sha } = await request.json().catch(() => ({}));
-        const problem = validateItems(items);
+        const { items, folders, sha } = await request.json().catch(() => ({}));
+        const problem = validateItems(items) || validateFolders(folders);
         if (problem) return json({ error: problem }, 400);
         const result = await github(env, 'data.json', {
           method: 'PUT',
           body: JSON.stringify({
             message: 'Update links',
-            content: encode(JSON.stringify({ items }, null, 2) + '\n'),
+            content: encode(JSON.stringify({ folders: folders || [], items }, null, 2) + '\n'),
             sha
           })
         });
@@ -112,12 +122,13 @@ export default {
 
       if (url.pathname === '/api/upload' && request.method === 'POST') {
         const { name, content } = await request.json().catch(() => ({}));
-        if (!/^[a-z0-9][a-z0-9._-]*$/.test(name || '') || !content) return json({ error: '檔名或內容錯誤' }, 400);
+        if (!/^[\p{L}\p{N}][\p{L}\p{N}._-]*(\/[\p{L}\p{N}][\p{L}\p{N}._-]*)*$/u.test(name || '') || !content) return json({ error: '檔名或內容錯誤' }, 400);
         if (content.length > 28 * 1024 * 1024) return json({ error: '檔案太大，請控制在 20 MB 以內' }, 400);
         const path = 'files/' + name;
+        const apiPath = path.split('/').map(encodeURIComponent).join('/');
         let sha;
-        try { sha = (await github(env, path)).sha; } catch { sha = undefined; }
-        await github(env, path, {
+        try { sha = (await github(env, apiPath)).sha; } catch { sha = undefined; }
+        await github(env, apiPath, {
           method: 'PUT',
           body: JSON.stringify({ message: 'Upload ' + name, content, ...(sha ? { sha } : {}) })
         });
