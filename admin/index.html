@@ -65,6 +65,14 @@
         <h2 style="margin:0">跳轉清單</h2>
         <button id="forget">登出</button>
       </div>
+      <div class="card" style="margin-bottom:14px">
+        <label for="newFolder">新增資料夾</label>
+        <div style="display:flex;gap:10px">
+          <input id="newFolder" placeholder="例如：簡報">
+          <button id="addFolder" style="white-space:nowrap">新增</button>
+        </div>
+        <p class="hint" id="folderList"></p>
+      </div>
       <div class="card">
         <div id="items"></div>
         <div class="actions">
@@ -82,6 +90,10 @@
           <div><label for="fileTitle">標題</label><input id="fileTitle" placeholder="例如：報告簡報"></div>
           <div><label for="fileShort">短網址</label><input id="fileShort" placeholder="例如：report"></div>
         </div>
+        <div class="row">
+          <div><label for="fileFolder">存到資料夾</label><select id="fileFolder"></select></div>
+          <div><label for="fileNewFolder">或建立新資料夾</label><input id="fileNewFolder" placeholder="填了就用這個"></div>
+        </div>
         <div class="actions"><button class="primary" id="upload">上傳並加入清單</button></div>
         <p class="hint">建議 20 MB 以內；檔名會自動改成英文小寫與連字號。</p>
       </div>
@@ -92,6 +104,7 @@
     const $ = (id) => document.getElementById(id);
     let dataSha = null;
     let items = [];
+    let folders = [];
     const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const token = () => sessionStorage.getItem('url-admin-session') || '';
 
@@ -115,6 +128,8 @@
       const data = await api('data');
       dataSha = data.sha;
       items = data.items || [];
+      folders = data.folders || [];
+      for (const item of items) if (item.folder && !folders.includes(item.folder)) folders.push(item.folder);
       $('editor').hidden = false;
       $('loginCard').hidden = true;
       render();
@@ -141,7 +156,18 @@
       }
     }
 
+    function folderOptions(selected) {
+      return `<option value="" ${!selected ? 'selected' : ''}>（無資料夾）</option>` +
+        folders.map((folder) => `<option value="${esc(folder)}" ${folder === selected ? 'selected' : ''}>${esc(folder)}</option>`).join('');
+    }
+
+    function renderFolders() {
+      $('folderList').textContent = folders.length ? '目前資料夾：' + folders.join('、') : '目前還沒有資料夾。';
+      $('fileFolder').innerHTML = folderOptions($('fileFolder').value || '');
+    }
+
     function render() {
+      renderFolders();
       $('items').innerHTML = items.map((item, i) => `
         <div class="item" data-i="${i}">
           <div class="row">
@@ -157,6 +183,8 @@
             </div>
             <div><label>目標（檔案路徑或網址）</label><input data-field="url" value="${esc(item.url)}"></div>
           </div>
+          <label>資料夾</label>
+          <select data-field="folder">${folderOptions(item.folder || '')}</select>
           <div class="actions"><button class="danger" data-delete="${i}">刪除這一筆</button></div>
         </div>`).join('') || '<p class="hint">目前沒有資料。</p>';
       document.querySelectorAll('[data-delete]').forEach((button) => {
@@ -188,7 +216,7 @@
       if (problem) { setStatus(problem, 'err'); return; }
       setStatus('儲存中…');
       try {
-        const result = await api('data', { method: 'PUT', body: JSON.stringify({ items, sha: dataSha }) });
+        const result = await api('data', { method: 'PUT', body: JSON.stringify({ items, folders, sha: dataSha }) });
         dataSha = result.sha;
         setStatus('儲存完成，網站約一分鐘內更新。', 'ok');
       } catch (error) {
@@ -216,11 +244,14 @@
         const bytes = new Uint8Array(await file.arrayBuffer());
         let binary = '';
         for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        const folder = $('fileNewFolder').value.trim() || $('fileFolder').value;
+        if (folder && !folders.includes(folder)) folders.push(folder);
+        const name = (folder ? folder + '/' : '') + safeName(file.name);
         const result = await api('upload', {
           method: 'POST',
-          body: JSON.stringify({ name: safeName(file.name), content: btoa(binary) })
+          body: JSON.stringify({ name, content: btoa(binary) })
         });
-        items.push({ title, type: '檔案', url: result.path, short });
+        items.push({ title, type: '檔案', url: result.path, short, folder });
         render();
         await save();
         if ($('status').classList.contains('ok')) setStatus('檔案已上傳並加入清單，網站約一分鐘內更新。', 'ok');
@@ -229,11 +260,21 @@
       }
     }
 
+    $('addFolder').onclick = () => {
+      const name = $('newFolder').value.trim();
+      if (!name) { setStatus('先填資料夾名稱。', 'err'); return; }
+      if (name.includes('/')) { setStatus('資料夾名稱不能有 /。', 'err'); return; }
+      collect();
+      if (!folders.includes(name)) folders.push(name);
+      $('newFolder').value = '';
+      render();
+      setStatus(`資料夾「${name}」已加入，按儲存後生效。`, 'ok');
+    };
     $('connect').onclick = login;
     $('password').addEventListener('keydown', (event) => { if (event.key === 'Enter') login(); });
     $('save').onclick = save;
     $('upload').onclick = upload;
-    $('add').onclick = () => { collect(); items.push({ title: '', type: '連結', url: 'https://', short: '' }); render(); };
+    $('add').onclick = () => { collect(); items.push({ title: '', type: '連結', url: 'https://', short: '', folder: '' }); render(); };
     $('forget').onclick = () => {
       sessionStorage.removeItem('url-admin-session');
       $('editor').hidden = true;
