@@ -26,24 +26,17 @@
     .status { margin-top:12px; font-size:14px; min-height:20px; }
     .status.ok { color:#137333; }
     .status.err { color:#c5221f; }
-    a { color:#0b57d0; }
   </style>
 </head>
 <body>
   <main class="wrap">
     <h1>管理</h1>
-
     <section class="card">
-      <label for="token">GitHub 金鑰</label>
-      <input id="token" type="password" autocomplete="off" placeholder="github_pat_…">
-      <p class="hint">
-        金鑰只存在這台裝置的瀏覽器，不會寫進網站。建立方式：
-        <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">建立 fine-grained token</a>，
-        Repository access 只選 <b>URL</b>，Permissions 的 Contents 選 <b>Read and write</b>，產生後貼到上面。
-      </p>
+      <label for="password">密碼</label>
+      <input id="password" type="password" autocomplete="current-password" placeholder="輸入後台密碼">
       <div class="actions">
-        <button class="primary" id="connect">連接並載入</button>
-        <button id="forget">清除金鑰</button>
+        <button class="primary" id="connect">登入</button>
+        <button id="forget">登出</button>
       </div>
       <p class="status" id="status"></p>
     </section>
@@ -64,33 +57,21 @@
         <label for="file">檔案（會存進專案的 files/）</label>
         <input id="file" type="file">
         <div class="row">
-          <div>
-            <label for="fileTitle">標題</label>
-            <input id="fileTitle" placeholder="例如：報告簡報">
-          </div>
-          <div>
-            <label for="fileShort">短網址</label>
-            <input id="fileShort" placeholder="例如：report">
-          </div>
+          <div><label for="fileTitle">標題</label><input id="fileTitle" placeholder="例如：報告簡報"></div>
+          <div><label for="fileShort">短網址</label><input id="fileShort" placeholder="例如：report"></div>
         </div>
-        <div class="actions">
-          <button class="primary" id="upload">上傳並加入清單</button>
-        </div>
-        <p class="hint">建議 25 MB 以內；檔名會自動改成英文小寫與連字號。</p>
+        <div class="actions"><button class="primary" id="upload">上傳並加入清單</button></div>
+        <p class="hint">建議 20 MB 以內；檔名會自動改成英文小寫與連字號。</p>
       </div>
     </section>
   </main>
 
   <script>
-    const OWNER = 'Jiachang1112';
-    const REPO = 'URL';
-    const API = `https://api.github.com/repos/${OWNER}/${REPO}/contents/`;
     const $ = (id) => document.getElementById(id);
     let dataSha = null;
     let items = [];
-
     const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    const token = () => $('token').value.trim();
+    const token = () => sessionStorage.getItem('url-admin-session') || '';
 
     function setStatus(text, kind = '') {
       const el = $('status');
@@ -99,36 +80,41 @@
     }
 
     async function api(path, options = {}) {
-      const response = await fetch(API + path, {
+      const response = await fetch('/api/' + path, {
         ...options,
-        headers: {
-          Authorization: 'Bearer ' + token(),
-          Accept: 'application/vnd.github+json',
-          'X-GitHub-Api-Version': '2022-11-28',
-          ...(options.headers || {})
-        }
+        headers: { Authorization: 'Bearer ' + token(), 'Content-Type': 'application/json' }
       });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.message || ('HTTP ' + response.status));
+      if (!response.ok) throw new Error(body.error || ('HTTP ' + response.status));
       return body;
     }
 
-    const decode = (base64) => new TextDecoder().decode(Uint8Array.from(atob(base64.replace(/\n/g, '')), (c) => c.charCodeAt(0)));
-    const encode = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
-
     async function load() {
-      if (!token()) { setStatus('先貼上金鑰。', 'err'); return; }
-      setStatus('載入中…');
+      const data = await api('data');
+      dataSha = data.sha;
+      items = data.items || [];
+      $('editor').hidden = false;
+      render();
+    }
+
+    async function login() {
+      const password = $('password').value;
+      if (!password) { setStatus('先輸入密碼。', 'err'); return; }
+      setStatus('登入中…');
       try {
-        const file = await api('data.json');
-        dataSha = file.sha;
-        items = JSON.parse(decode(file.content)).items || [];
-        localStorage.setItem('url-admin-token', token());
-        $('editor').hidden = false;
-        render();
-        setStatus('已連接，清單載入完成。', 'ok');
+        const response = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password })
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.error || ('HTTP ' + response.status));
+        sessionStorage.setItem('url-admin-session', body.token);
+        $('password').value = '';
+        await load();
+        setStatus('登入成功，清單載入完成。', 'ok');
       } catch (error) {
-        setStatus('載入失敗：' + error.message, 'err');
+        setStatus('登入失敗：' + error.message, 'err');
       }
     }
 
@@ -179,18 +165,11 @@
       if (problem) { setStatus(problem, 'err'); return; }
       setStatus('儲存中…');
       try {
-        const result = await api('data.json', {
-          method: 'PUT',
-          body: JSON.stringify({
-            message: 'Update links',
-            content: encode(JSON.stringify({ items }, null, 2) + '\n'),
-            sha: dataSha
-          })
-        });
-        dataSha = result.content.sha;
+        const result = await api('data', { method: 'PUT', body: JSON.stringify({ items, sha: dataSha }) });
+        dataSha = result.sha;
         setStatus('儲存完成，網站約一分鐘內更新。', 'ok');
       } catch (error) {
-        setStatus('儲存失敗：' + error.message + '（若是版本衝突，重新按連接並載入再改）', 'err');
+        setStatus('儲存失敗：' + error.message, 'err');
       }
     }
 
@@ -211,18 +190,14 @@
       if (items.some((item) => item.short === short)) { setStatus(`短網址「${short}」已經有人用了。`, 'err'); return; }
       setStatus('上傳中…');
       try {
-        const name = safeName(file.name);
-        const path = 'files/' + name;
-        let sha;
-        try { sha = (await api(path)).sha; } catch { sha = undefined; }
         const bytes = new Uint8Array(await file.arrayBuffer());
         let binary = '';
         for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-        await api(path, {
-          method: 'PUT',
-          body: JSON.stringify({ message: 'Upload ' + name, content: btoa(binary), ...(sha ? { sha } : {}) })
+        const result = await api('upload', {
+          method: 'POST',
+          body: JSON.stringify({ name: safeName(file.name), content: btoa(binary) })
         });
-        items.push({ title, type: '檔案', url: path, short });
+        items.push({ title, type: '檔案', url: result.path, short });
         render();
         await save();
         if ($('status').classList.contains('ok')) setStatus('檔案已上傳並加入清單，網站約一分鐘內更新。', 'ok');
@@ -231,18 +206,17 @@
       }
     }
 
-    $('connect').onclick = load;
+    $('connect').onclick = login;
+    $('password').addEventListener('keydown', (event) => { if (event.key === 'Enter') login(); });
     $('save').onclick = save;
     $('upload').onclick = upload;
     $('add').onclick = () => { collect(); items.push({ title: '', type: '連結', url: 'https://', short: '' }); render(); };
     $('forget').onclick = () => {
-      localStorage.removeItem('url-admin-token');
-      $('token').value = '';
+      sessionStorage.removeItem('url-admin-session');
       $('editor').hidden = true;
-      setStatus('金鑰已從這台裝置清除。', 'ok');
+      setStatus('已登出。', 'ok');
     };
-    $('token').value = localStorage.getItem('url-admin-token') || '';
-    if ($('token').value) load();
+    if (token()) load().then(() => setStatus('已登入，清單載入完成。', 'ok')).catch(() => sessionStorage.removeItem('url-admin-session'));
   </script>
 </body>
 </html>
