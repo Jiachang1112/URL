@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>嘉成的資料庫</title>
+  <meta name="description" content="簡報、文件與常用連結，集中放在一個地方。">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./">嘉成的資料庫</a>
+    <span class="brand-note">簡報・文件・連結</span>
+  </header>
+
+  <main class="wrap">
+    <section class="intro">
+      <h1>要找的資料，都在這裡。</h1>
+      <p>點卡片直接開啟或下載；也可以記短網址，例如 <code>/ai-store</code>。</p>
+      <label class="search">
+        <span class="sr-only">搜尋資料</span>
+        <input id="search" type="search" placeholder="搜尋標題、分類或短網址" autocomplete="off">
+      </label>
+      <div class="filters" id="filters" aria-label="分類篩選"></div>
+    </section>
+
+    <section aria-live="polite">
+      <p class="count" id="count"></p>
+      <div class="grid" id="grid"></div>
+      <p class="empty" id="empty" hidden>找不到符合的資料，換個關鍵字試試。</p>
+    </section>
+  </main>
+
+  <footer class="footer">公開資料頁，請勿放密碼或私人文件。</footer>
+  <script src="assets/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>跳轉中…</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <main class="wrap">
+    <h1 id="title">跳轉中…</h1>
+    <p id="message">正在找你要的資料。</p>
+    <p><a href="./">回資料庫首頁</a></p>
+  </main>
+  <script>
+    (async () => {
+      const parts = location.pathname.split('/').filter(Boolean);
+      const slug = decodeURIComponent(parts[parts.length - 1] || '').toLowerCase();
+      try {
+        const response = await fetch('data.json');
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        const item = (data.items || []).find(
+          (entry) => String(entry.short || '').toLowerCase() === slug
+        );
+        if (!item) throw new Error('not-found');
+        location.replace(new URL(item.url, location.href).href);
+      } catch {
+        document.getElementById('title').textContent = '找不到這個短網址';
+        document.getElementById('message').textContent = `/${slug} 還沒有對應的資料。`;
+      }
+    })();
+  </script>
+</body>
+</html>
