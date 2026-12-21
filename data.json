@@ -1,1 +1,21 @@
-{"items":[{"short":"ai-store","title":"AI 無人商店生科簡報","type":"檔案","url":"files/ai-unmanned-store.pptx"},{"short":"github","title":"GitHub","type":"連結","url":"https://github.com/Jiachang1112"}]}
+{
+  "folders": [
+    "測試"
+  ],
+  "items": [
+    {
+      "short": "ai-store",
+      "title": "AI 無人商店生科簡報",
+      "type": "檔案",
+      "url": "files/ai-unmanned-store.pptx",
+      "folder": ""
+    },
+    {
+      "short": "github",
+      "title": "GitHub",
+      "type": "連結",
+      "url": "https://github.com/Jiachang1112",
+      "folder": ""
+    }
+  ]
+}
