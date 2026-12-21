@@ -97,6 +97,12 @@ export default {
         return json({ token: await makeSession(env) });
       }
 
+      if (url.pathname === '/api/public' && request.method === 'GET') {
+        const file = await github(env, 'data.json');
+        const data = JSON.parse(decode(file.content));
+        return json({ items: data.items || [], folders: data.folders || [] });
+      }
+
       if (!(await checkSession(env, request))) return json({ error: '請先登入' }, 401);
 
       if (url.pathname === '/api/data' && request.method === 'GET') {

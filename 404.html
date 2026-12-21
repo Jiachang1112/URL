@@ -21,7 +21,8 @@
       const parts = location.pathname.split('/').filter(Boolean);
       const slug = decodeURIComponent(parts[parts.length - 1] || '').toLowerCase();
       try {
-        const response = await fetch('/data.json?t=' + Date.now(), { cache: 'no-store' });
+        let response = await fetch('/api/public?t=' + Date.now(), { cache: 'no-store' });
+        if (!response.ok) response = await fetch('/data.json?t=' + Date.now(), { cache: 'no-store' });
         if (!response.ok) throw new Error(response.status);
         const data = await response.json();
         const item = (data.items || []).find((entry) => String(entry.short || '').toLowerCase() === slug);
