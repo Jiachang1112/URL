@@ -166,10 +166,18 @@
         ? folders.map((folder) => `<span style="display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:999px;padding:5px 6px 5px 12px;font-size:14px">${esc(folder)}<button data-delete-folder="${esc(folder)}" title="刪除資料夾" style="border:0;background:#f5f5f4;border-radius:999px;width:22px;height:22px;padding:0;line-height:1;color:var(--err)">×</button></span>`).join('')
         : '<span class="hint" style="margin:0">目前還沒有資料夾。</span>';
       document.querySelectorAll('[data-delete-folder]').forEach((button) => {
-        button.onclick = () => {
+        button.onclick = async () => {
           const name = button.dataset.deleteFolder;
-          if (!confirm(`刪除資料夾「${name}」？裡面的資料會變成無資料夾，不會被刪除。`)) return;
+          if (!confirm(`刪除資料夾「${name}」？GitHub 裡這個資料夾的檔案會一起刪除，清單資料會變成無資料夾。`)) return;
           collect();
+          try {
+            const response = await fetch('/api/folder', { method: 'DELETE', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ name }) });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || '刪除失敗');
+          } catch (error) {
+            setStatus('刪除失敗：' + error.message + '（Worker 可能還沒貼新版）', 'err');
+            return;
+          }
           folders = folders.filter((folder) => folder !== name);
           for (const item of items) if (item.folder === name) item.folder = '';
           render();
