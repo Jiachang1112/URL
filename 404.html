@@ -4,7 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>跳轉中…</title>
-  <link rel="stylesheet" href="assets/style.css">
+  <style>
+    body { margin:0; background:#f7f7f5; color:#1c1e21; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC",sans-serif; }
+    .wrap { max-width:640px; margin:0 auto; padding:40px 20px; }
+    a { color:#0b57d0; }
+  </style>
 </head>
 <body>
   <main class="wrap">
@@ -17,14 +21,12 @@
       const parts = location.pathname.split('/').filter(Boolean);
       const slug = decodeURIComponent(parts[parts.length - 1] || '').toLowerCase();
       try {
-        const response = await fetch('data.json');
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const response = await fetch('/data.json?t=' + Date.now(), { cache: 'no-store' });
+        if (!response.ok) throw new Error(response.status);
         const data = await response.json();
-        const item = (data.items || []).find(
-          (entry) => String(entry.short || '').toLowerCase() === slug
-        );
+        const item = (data.items || []).find((entry) => String(entry.short || '').toLowerCase() === slug);
         if (!item) throw new Error('not-found');
-        location.replace(new URL(item.url, location.href).href);
+        location.replace(new URL(item.url, location.origin + '/').href);
       } catch {
         document.getElementById('title').textContent = '找不到這個網址';
         document.getElementById('message').textContent = `/${slug} 還沒有對應的資料。`;
