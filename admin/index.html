@@ -56,13 +56,15 @@
       <input id="password" type="password" autocomplete="current-password" placeholder="輸入後台密碼">
       <div class="actions">
         <button class="primary" id="connect">登入</button>
-        <button id="forget">登出</button>
       </div>
       <p class="status" id="status"></p>
     </section>
 
     <section id="editor" hidden>
-      <h2>跳轉清單</h2>
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <h2 style="margin:0">跳轉清單</h2>
+        <button id="forget">登出</button>
+      </div>
       <div class="card">
         <div id="items"></div>
         <div class="actions">
