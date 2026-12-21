@@ -137,6 +137,41 @@ export default {
         return json({ sha: result.content.sha });
       }
 
+      if (url.pathname === '/api/file' && request.method === 'DELETE') {
+        const body = await request.json();
+        const path = String(body.path || '');
+        if (!path.startsWith('files/') || path.includes('..')) return json({ error: '路徑不正確' }, 400);
+        const encoded = path.split('/').map(encodeURIComponent).join('/');
+        const file = await github(env, encoded);
+        await github(env, encoded, {
+          method: 'DELETE',
+          body: JSON.stringify({ message: 'Delete ' + path, sha: file.sha })
+        });
+        return json({ ok: true });
+      }
+
+      if (url.pathname === '/api/folder' && request.method === 'DELETE') {
+        const body = await request.json();
+        const name = String(body.name || '').trim();
+        if (!name || /[\/:*?"<>|]/.test(name)) return json({ error: '資料夾名稱不正確' }, 400);
+        const dir = ('files/' + name).split('/').map(encodeURIComponent).join('/');
+        try {
+          const entries = await github(env, dir);
+          for (const entry of Array.isArray(entries) ? entries : []) {
+            if (entry.type === 'file') {
+              const encoded = entry.path.split('/').map(encodeURIComponent).join('/');
+              await github(env, encoded, {
+                method: 'DELETE',
+                body: JSON.stringify({ message: 'Delete ' + entry.path, sha: entry.sha })
+              });
+            }
+          }
+        } catch (error) {
+          if (!String(error.message).includes('Not Found')) throw error;
+        }
+        return json({ ok: true });
+      }
+
       if (url.pathname === '/api/upload' && request.method === 'POST') {
         const { name, content } = await request.json().catch(() => ({}));
         if (!/^[\p{L}\p{N}][\p{L}\p{N}._-]*(\/[\p{L}\p{N}][\p{L}\p{N}._-]*)*$/u.test(name || '') || !content) return json({ error: '檔名或內容錯誤' }, 400);
