@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>管理</title>
+  <style>
+    * { box-sizing:border-box; }
+    body { margin:0; background:#f7f7f5; color:#1c1e21; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC",sans-serif; }
+    .wrap { max-width:760px; margin:0 auto; padding:32px 20px 60px; }
+    h1 { font-size:26px; margin:0 0 16px; }
+    h2 { font-size:18px; margin:28px 0 10px; }
+    .card { background:#fff; border:1px solid #dddfe2; border-radius:8px; padding:16px; }
+    label { display:block; font-size:13px; color:#65676b; margin:10px 0 4px; }
+    input, select { width:100%; padding:10px; border:1px solid #ccd0d5; border-radius:6px; font-size:15px; background:#fff; color:inherit; }
+    .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    @media (max-width:560px) { .row { grid-template-columns:1fr; } }
+    button { border:0; border-radius:6px; padding:10px 16px; font-size:15px; font-weight:600; cursor:pointer; background:#e4e6eb; color:#1c1e21; }
+    button.primary { background:#0b57d0; color:#fff; }
+    button.danger { background:#fff; color:#c5221f; border:1px solid #e8b4b2; }
+    .actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:14px; }
+    .item { border-top:1px solid #e4e6eb; padding:14px 0; }
+    .item:first-child { border-top:0; padding-top:0; }
+    .hint { color:#65676b; font-size:13px; line-height:1.6; }
+    .status { margin-top:12px; font-size:14px; min-height:20px; }
+    .status.ok { color:#137333; }
+    .status.err { color:#c5221f; }
+    a { color:#0b57d0; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>管理</h1>
+
+    <section class="card">
+      <label for="token">GitHub 金鑰</label>
+      <input id="token" type="password" autocomplete="off" placeholder="github_pat_…">
+      <p class="hint">
+        金鑰只存在這台裝置的瀏覽器，不會寫進網站。建立方式：
+        <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">建立 fine-grained token</a>，
+        Repository access 只選 <b>URL</b>，Permissions 的 Contents 選 <b>Read and write</b>，產生後貼到上面。
+      </p>
+      <div class="actions">
+        <button class="primary" id="connect">連接並載入</button>
+        <button id="forget">清除金鑰</button>
+      </div>
+      <p class="status" id="status"></p>
+    </section>
+
+    <section id="editor" hidden>
+      <h2>跳轉清單</h2>
+      <div class="card">
+        <div id="items"></div>
+        <div class="actions">
+          <button id="add">＋ 新增連結</button>
+          <button class="primary" id="save">儲存</button>
+        </div>
+        <p class="hint">短網址只能用小寫英文、數字、- 與 _，例如填 <b>ai-store</b>，網址就是 /ai-store。</p>
+      </div>
+
+      <h2>上傳檔案</h2>
+      <div class="card">
+        <label for="file">檔案（會存進專案的 files/）</label>
+        <input id="file" type="file">
+        <div class="row">
+          <div>
+            <label for="fileTitle">標題</label>
+            <input id="fileTitle" placeholder="例如：報告簡報">
+          </div>
+          <div>
+            <label for="fileShort">短網址</label>
+            <input id="fileShort" placeholder="例如：report">
+          </div>
+        </div>
+        <div class="actions">
+          <button class="primary" id="upload">上傳並加入清單</button>
+        </div>
+        <p class="hint">建議 25 MB 以內；檔名會自動改成英文小寫與連字號。</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const OWNER = 'Jiachang1112';
+    const REPO = 'URL';
+    const API = `https://api.github.com/repos/${OWNER}/${REPO}/contents/`;
+    const $ = (id) => document.getElementById(id);
+    let dataSha = null;
+    let items = [];
+
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const token = () => $('token').value.trim();
+
+    function setStatus(text, kind = '') {
+      const el = $('status');
+      el.textContent = text;
+      el.className = 'status ' + kind;
+    }
+
+    async function api(path, options = {}) {
+      const response = await fetch(API + path, {
+        ...options,
+        headers: {
+          Authorization: 'Bearer ' + token(),
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          ...(options.headers || {})
+        }
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.message || ('HTTP ' + response.status));
+      return body;
+    }
+
+    const decode = (base64) => new TextDecoder().decode(Uint8Array.from(atob(base64.replace(/\n/g, '')), (c) => c.charCodeAt(0)));
+    const encode = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+
+    async function load() {
+      if (!token()) { setStatus('先貼上金鑰。', 'err'); return; }
+      setStatus('載入中…');
+      try {
+        const file = await api('data.json');
+        dataSha = file.sha;
+        items = JSON.parse(decode(file.content)).items || [];
+        localStorage.setItem('url-admin-token', token());
+        $('editor').hidden = false;
+        render();
+        setStatus('已連接，清單載入完成。', 'ok');
+      } catch (error) {
+        setStatus('載入失敗：' + error.message, 'err');
+      }
+    }
+
+    function render() {
+      $('items').innerHTML = items.map((item, i) => `
+        <div class="item" data-i="${i}">
+          <div class="row">
+            <div><label>標題</label><input data-field="title" value="${esc(item.title)}"></div>
+            <div><label>短網址</label><input data-field="short" value="${esc(item.short)}"></div>
+          </div>
+          <div class="row">
+            <div><label>類型</label>
+              <select data-field="type">
+                <option ${item.type !== '連結' ? 'selected' : ''}>檔案</option>
+                <option ${item.type === '連結' ? 'selected' : ''}>連結</option>
+              </select>
+            </div>
+            <div><label>目標（檔案路徑或網址）</label><input data-field="url" value="${esc(item.url)}"></div>
+          </div>
+          <div class="actions"><button class="danger" data-delete="${i}">刪除這一筆</button></div>
+        </div>`).join('') || '<p class="hint">目前沒有資料。</p>';
+      document.querySelectorAll('[data-delete]').forEach((button) => {
+        button.onclick = () => { collect(); items.splice(Number(button.dataset.delete), 1); render(); };
+      });
+    }
+
+    function collect() {
+      document.querySelectorAll('.item').forEach((row) => {
+        const item = items[Number(row.dataset.i)];
+        row.querySelectorAll('[data-field]').forEach((field) => { item[field.dataset.field] = field.value.trim(); });
+      });
+    }
+
+    function validate() {
+      const seen = new Set();
+      for (const item of items) {
+        if (!item.title || !item.url) return '每一筆都要填標題和目標。';
+        if (!/^[a-z0-9-_]+$/.test(item.short || '')) return `短網址「${item.short}」只能用小寫英文、數字、- 與 _。`;
+        if (seen.has(item.short)) return `短網址「${item.short}」重複了。`;
+        seen.add(item.short);
+      }
+      return '';
+    }
+
+    async function save() {
+      collect();
+      const problem = validate();
+      if (problem) { setStatus(problem, 'err'); return; }
+      setStatus('儲存中…');
+      try {
+        const result = await api('data.json', {
+          method: 'PUT',
+          body: JSON.stringify({
+            message: 'Update links',
+            content: encode(JSON.stringify({ items }, null, 2) + '\n'),
+            sha: dataSha
+          })
+        });
+        dataSha = result.content.sha;
+        setStatus('儲存完成，網站約一分鐘內更新。', 'ok');
+      } catch (error) {
+        setStatus('儲存失敗：' + error.message + '（若是版本衝突，重新按連接並載入再改）', 'err');
+      }
+    }
+
+    function safeName(name) {
+      const dot = name.lastIndexOf('.');
+      const base = (dot > 0 ? name.slice(0, dot) : name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'file';
+      const ext = dot > 0 ? name.slice(dot).toLowerCase().replace(/[^.a-z0-9]/g, '') : '';
+      return base + ext;
+    }
+
+    async function upload() {
+      const file = $('file').files[0];
+      const title = $('fileTitle').value.trim();
+      const short = $('fileShort').value.trim();
+      if (!file || !title || !short) { setStatus('檔案、標題、短網址都要填。', 'err'); return; }
+      if (!/^[a-z0-9-_]+$/.test(short)) { setStatus('短網址只能用小寫英文、數字、- 與 _。', 'err'); return; }
+      collect();
+      if (items.some((item) => item.short === short)) { setStatus(`短網址「${short}」已經有人用了。`, 'err'); return; }
+      setStatus('上傳中…');
+      try {
+        const name = safeName(file.name);
+        const path = 'files/' + name;
+        let sha;
+        try { sha = (await api(path)).sha; } catch { sha = undefined; }
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        await api(path, {
+          method: 'PUT',
+          body: JSON.stringify({ message: 'Upload ' + name, content: btoa(binary), ...(sha ? { sha } : {}) })
+        });
+        items.push({ title, type: '檔案', url: path, short });
+        render();
+        await save();
+        if ($('status').classList.contains('ok')) setStatus('檔案已上傳並加入清單，網站約一分鐘內更新。', 'ok');
+      } catch (error) {
+        setStatus('上傳失敗：' + error.message, 'err');
+      }
+    }
+
+    $('connect').onclick = load;
+    $('save').onclick = save;
+    $('upload').onclick = upload;
+    $('add').onclick = () => { collect(); items.push({ title: '', type: '連結', url: 'https://', short: '' }); render(); };
+    $('forget').onclick = () => {
+      localStorage.removeItem('url-admin-token');
+      $('token').value = '';
+      $('editor').hidden = true;
+      setStatus('金鑰已從這台裝置清除。', 'ok');
+    };
+    $('token').value = localStorage.getItem('url-admin-token') || '';
+    if ($('token').value) load();
+  </script>
+</body>
+</html>
